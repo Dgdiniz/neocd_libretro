@@ -300,6 +300,11 @@ CXXFLAGS += -std=c++14 -fno-exceptions -fno-rtti -fno-ident $(LIBRETRO_COMMON_FL
 
 OBJECTS := $(SOURCES_C:.c=.o) $(SOURCES_CXX:.cpp=.o)
 
+# The program that links the shared core: the C++ compiler, unless the
+# build names another, as a build that gathers the objects for a link of
+# its own does.
+CC_LINK ?= $(CXX)
+
 CFLAGS   += -Wall -D__LIBRETRO__ $(fpic) $(INCFLAGS)
 CXXFLAGS += -Wall -D__LIBRETRO__ $(fpic) $(INCFLAGS)
 
@@ -310,7 +315,7 @@ ifeq ($(STATIC_LINKING), 1)
 	$(AR) rcs $@ $(OBJECTS)
 else
 	@$(if $(Q), $(shell echo echo LD $@),)
-	$(CXX) $(fpic) $(SHARED) -o $@ $(OBJECTS) $(LIBS) $(LDFLAGS)
+	$(CC_LINK) $(fpic) $(SHARED) -o $@ $(OBJECTS) $(LIBS) $(LDFLAGS)
 endif
 
 
