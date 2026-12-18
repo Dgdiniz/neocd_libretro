@@ -135,7 +135,9 @@ bool retro_serialize(void *data, size_t size)
 
 bool retro_unserialize(const void *data, size_t size)
 {
-    if (size < retro_serialize_size())
+    // A state written before the CD audio's stream position was kept, last
+    // in the state, is that much shorter and loads as it did.
+    if (size < retro_serialize_size() - sizeof(uint64_t))
         return false;
 
     DataPacker state(const_cast<char*>(reinterpret_cast<const char*>(data)), size, size);

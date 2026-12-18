@@ -243,6 +243,12 @@ protected:
      * @brief Seek in the audio file to the position corresponding to m_currentPosition.
      */
     void seekAudio();
+
+    /**
+     * @brief Seek the audio decoder of the current track to an offset, in
+     * the units the decoders seek by, and empty the read-ahead buffer
+     */
+    void seekAudioStream(uint64_t position);
     
     /**
      * @brief Audio decoding function. Runs in a separate thread.
@@ -263,6 +269,12 @@ protected:
 
     /// True if the CD-ROM is playing
     bool m_isPlaying;
+
+    /// Where the audio being played has got to: the offset, in the units
+    /// the decoders seek by, of the next byte readAudio hands out. The
+    /// decoders read ahead into the circular buffer, so this is not the
+    /// sector being played; it is what a loaded state seeks back to.
+    uint64_t m_audioStreamPosition;
     
     // **** END Variables to save in savestate
 

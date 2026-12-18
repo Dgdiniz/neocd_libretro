@@ -12,6 +12,7 @@
 Cdrom::Cdrom() :
     m_currentPosition(0),
     m_isPlaying(false),
+    m_audioStreamPosition(0),
     m_currentTrack(nullptr),
     m_circularBuffer(),
     m_audioWorkerThreadCreated(false),
@@ -56,6 +57,7 @@ void Cdrom::initialize()
 
     m_isPlaying = false;
     m_currentPosition = 0;
+    m_audioStreamPosition = 0;
     m_currentTrack = nullptr;
     m_toc.clear();
 }
@@ -64,6 +66,7 @@ void Cdrom::reset()
 {
     m_isPlaying = false;
     m_currentPosition = 0;
+    m_audioStreamPosition = 0;
     m_currentTrack = nullptr;
 
     seek(0);
@@ -255,6 +258,7 @@ void Cdrom::readAudio(char* buffer, size_t size)
     while (m_circularBuffer.availableToRead() < size)
 	    fillCircularBuffer();
     m_circularBuffer.pop_front(buffer, size);
+    m_audioStreamPosition += size;
 }
 
 void Cdrom::readAudioDirect(char* buffer, size_t size)
@@ -417,27 +421,39 @@ void Cdrom::seekAudio()
     if ((!m_currentTrack) || (!m_file) || !isAudio())
         return;
 
-    m_circularBuffer.clear();
-
     uint32_t trackOffset = (std::min(m_currentPosition, leadout() - 1) - m_currentTrack->startSector) * 2352;
+
+    seekAudioStream(trackOffset + m_currentTrack->fileOffset);
+}
+
+void Cdrom::seekAudioStream(uint64_t position)
+{
+    if ((!m_currentTrack) || (!m_file) || !isAudio())
+        return;
+
+    m_circularBuffer.clear();
+    m_audioStreamPosition = position;
 
     // Now seek according to the track type
     if (m_currentTrack->trackType == CdromToc::TrackType::AudioPCM)
-        m_file->seek(trackOffset + m_currentTrack->fileOffset);
+        m_file->seek(static_cast<size_t>(position));
     else if (m_currentTrack->trackType == CdromToc::TrackType::AudioFlac)
-        m_flacFile.seek(trackOffset + m_currentTrack->fileOffset);
+        m_flacFile.seek(static_cast<size_t>(position));
     else if (m_currentTrack->trackType == CdromToc::TrackType::AudioMp3)
-        m_mp3File.seek(trackOffset + m_currentTrack->fileOffset);
+        m_mp3File.seek(static_cast<size_t>(position));
     else if (m_currentTrack->trackType == CdromToc::TrackType::AudioOgg)
-        m_oggFile.seek(trackOffset + m_currentTrack->fileOffset);
+        m_oggFile.seek(static_cast<size_t>(position));
     else if (m_currentTrack->trackType == CdromToc::TrackType::AudioWav)
-        m_wavFile.seek(static_cast<int64_t>(trackOffset + m_currentTrack->fileOffset));
+        m_wavFile.seek(static_cast<int64_t>(position));
 }
 
 DataPacker& operator<<(DataPacker& out, const Cdrom& cdrom)
 {
     out << cdrom.m_currentPosition;
     out << cdrom.m_isPlaying;
+    // Last in the state, so a state written before it was kept is the same
+    // up to here.
+    out << cdrom.m_audioStreamPosition;
 
     return out;
 }
@@ -448,6 +464,18 @@ DataPacker& operator>>(DataPacker& in, Cdrom& cdrom)
     in >> cdrom.m_isPlaying;
 
     neocd->cdrom.seek(cdrom.m_currentPosition);
+
+    // The audio goes on from where it had got to, which the decoders' read
+    // ahead keeps from being the start of the sector. A state written before
+    // this was kept ends just before it, and its audio starts again from the
+    // start of the sector, as it always did.
+    if (in.size() - in.tellp() >= sizeof(cdrom.m_audioStreamPosition))
+    {
+        uint64_t position = 0;
+        in >> position;
+        neocd->cdrom.seekAudioStream(position);
+        cdrom.m_audioStreamPosition = position;
+    }
 
     return in;
 }
