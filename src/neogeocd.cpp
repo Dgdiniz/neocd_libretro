@@ -298,8 +298,26 @@ bool NeoGeoCD::saveState(DataPacker& out) const
     // these are the idle values.
     HleBios::saveState(out);
 
-    // M68K
-    out << m68ki_cpu;
+    // M68K. A load clears the core's host callback pointers (see
+    // restoreState), so they are written cleared: a state loaded and saved
+    // again gives back the same bytes, and a machine that loaded a state
+    // and one that ran to the same place save the same state, which is
+    // what a frontend that compares two machines' states counts on. A
+    // state carries no address of the running program either.
+    {
+        m68ki_cpu_core cpu = m68ki_cpu;
+        cpu.int_ack_callback = nullptr;
+        cpu.bkpt_ack_callback = nullptr;
+        cpu.reset_instr_callback = nullptr;
+        cpu.cmpild_instr_callback = nullptr;
+        cpu.rte_instr_callback = nullptr;
+        cpu.tas_instr_callback = nullptr;
+        cpu.illg_instr_callback = nullptr;
+        cpu.pc_changed_callback = nullptr;
+        cpu.set_fc_callback = nullptr;
+        cpu.instr_hook_callback = nullptr;
+        out << cpu;
+    }
 
     // Z80
     out << Z80;
